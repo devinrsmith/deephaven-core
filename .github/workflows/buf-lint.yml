@@ -1,0 +1,41 @@
+name: Buf
+
+on:
+  pull_request:
+    # labeled/unlabeled: adding the "buf skip breaking" label starts a new run that sees it. A re-run of
+    # an old run would not, since re-runs reuse the original event payload.
+    types: [ opened, synchronize, reopened, labeled, unlabeled ]
+    branches: [ 'main', 'rc/v*' ]
+    paths:
+      - '**/*.proto'
+      - 'buf.yaml'
+      - '.github/workflows/buf-lint.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write # buf-action posts a summary comment on the PR
+
+jobs:
+  buf:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Buf lint, format and breaking
+        uses: bufbuild/buf-action@37ac33d8960807670a6e9719080e885197b09cc6 # v1.7.0
+        with:
+          # No BSR token is needed, and nothing is pushed.
+          lint: true
+          # Fails if any proto differs from `buf format` output; fix with `buf format -w`.
+          format: true
+          # breaking and breaking_against are left at buf-action's defaults: on a PR, compare against the
+          # PR's base commit (pull_request.base.sha), unless the PR has the "buf skip breaking" label.
+          push: false
+          archive: false
+          # Fork PRs have a read-only token and cannot comment
+          pr_comment: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
